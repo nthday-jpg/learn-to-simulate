@@ -6,3 +6,5 @@ runs/
 *.pt
 *.gif
 *.png
+
+datasets/*
