@@ -1,19 +1,23 @@
 [project]
 name = "learn-to-simulate"
 version = "0.1.0"
-requires-python = ">=3.12"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "nthday-jpg", email = "nthao2432@clc.fitus.edu.vn" }
+]
+requires-python = ">=3.13"
 dependencies = [
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",
-    "scipy>=1.18.1",
-    "torch>=2.15.0",
 ]
 
-[dependency-groups]
-dev = [
-    "pytest>=9.2.0",
-]
+[project.scripts]
+learn-to-simulate = "learn_to_simulate:main"
 
-[tool.pytest.ini_options]
-pythonpath = ["."]
-testpaths = ["tests"]
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14.0"]
+build-backend = "uv_build"
+
+[project.optional-dependencies]
+pytorch = []
