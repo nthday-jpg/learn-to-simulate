@@ -23,10 +23,8 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-import reading_utils
-
-INPUT_SEQUENCE_LENGTH = 6
-WINDOW_LENGTH = INPUT_SEQUENCE_LENGTH + 1
+from .reading_utils import parse_serialized_simulation_example
+from ..config import INPUT_SEQUENCE_LENGTH, WINDOW_LENGTH
 
 
 def read_metadata(data_path: str) -> dict:
@@ -35,7 +33,7 @@ def read_metadata(data_path: str) -> dict:
 
 
 def _prepare_one_step_window(example, metadata, window_start):
-  context, features = reading_utils.parse_serialized_simulation_example(
+  context, features = parse_serialized_simulation_example(
       example, metadata)
 
   window_length = WINDOW_LENGTH

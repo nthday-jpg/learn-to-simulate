@@ -26,30 +26,34 @@ If you use the code here please cite this paper:
 The original code depended on TensorFlow 1.x, Sonnet, Graph Nets and
 `tf.estimator`. This version is a dependency-light PyTorch rewrite:
 
-* `graph_network.py` — `EncodeProcessDecode`, interaction network and MLPs in
-  plain PyTorch (`torch.nn`), with a small `GraphsTuple` dataclass.
-* `learned_simulator.py` — encoder preprocessor, Euler decoder/integrator and
-  noise-corrected acceleration targets, as a `torch.nn.Module`.
-* `connectivity_utils.py` — radius connectivity via `scipy.spatial.cKDTree`
-  instead of `sklearn.neighbors.KDTree`.
-* `reading_utils.py` — self-contained TFRecord reader and a minimal
-  `tf.train.SequenceExample` protobuf decoder. **No TensorFlow installation is
-  required** to read the released datasets.
-* `dataset.py` — PyTorch `Dataset`s for one-step training and rollouts, with a
-  custom collate function that batches variable-size particle graphs by
-  concatenation.
-* `train.py` — an `argparse` training/evaluation/rollout script replacing
-  `tf.estimator`, with checkpointing and the paper's exponential LR schedule.
-* `model_demo.py`, `render_rollout.py` — PyTorch / headless-friendly versions.
-* `tests/` — unit tests and a CPU end-to-end smoke test.
+* `src/learn_to_simulate/model/graph_network.py` — `EncodeProcessDecode`,
+  interaction network and MLPs in plain PyTorch (`torch.nn`), with a small
+  `GraphsTuple` dataclass.
+* `src/learn_to_simulate/model/learned_simulator.py` — encoder preprocessor,
+  Euler decoder/integrator and noise-corrected acceleration targets, as a
+  `torch.nn.Module`.
+* `src/learn_to_simulate/data/connectivity_utils.py` — radius connectivity via
+  `scipy.spatial.cKDTree` instead of `sklearn.neighbors.KDTree`.
+* `src/learn_to_simulate/data/reading_utils.py` — self-contained TFRecord reader
+  and a minimal `tf.train.SequenceExample` protobuf decoder. **No TensorFlow
+  installation is required** to read the released datasets.
+* `src/learn_to_simulate/data/dataset.py` — PyTorch `Dataset`s for one-step
+  training and rollouts, with a custom collate function that batches
+  variable-size particle graphs by concatenation.
+* `src/learn_to_simulate/training/train.py` — an `argparse`
+  training/evaluation/rollout script replacing `tf.estimator`, with
+  checkpointing and the paper's exponential LR schedule.
+* `src/learn_to_simulate/demo.py`,
+  `src/learn_to_simulate/visualization/render_rollout.py` — PyTorch /
+  headless-friendly versions.
 
 ## Setup
 
 The project is managed with [uv](https://docs.astral.sh/uv/):
 
-    uv sync --dev
+    uv sync --extra pytorch
 
-This creates `.venv` and installs PyTorch, NumPy, SciPy, Matplotlib and pytest.
+This creates `.venv` and installs PyTorch, NumPy, Matplotlib and ipykernel.
 `torch` has no pinned index, so `uv sync` installs the default PyPI build (a
 CUDA build on Linux). To use a CPU-only or ROCm build, reinstall torch from the
 matching PyTorch index, for example:
@@ -61,8 +65,8 @@ matching PyTorch index, for example:
 
 On ROCm machines the `uv-rocm` helper wraps this workflow:
 
-    uv-rocm sync --dev
-    uv-rocm run python model_demo.py
+    uv-rocm sync --extra pytorch
+    uv-rocm run python -m learn_to_simulate.demo
 
 Note that plain `uv run` re-syncs the environment and would reinstall the
 default PyPI torch, so use `uv run --no-sync` (or `uv-rocm run`) after the ROCm
@@ -72,38 +76,38 @@ device flag is needed. Set `CUDA_VISIBLE_DEVICES=""` to force CPU.
 
 ## Quick start
 
-Run the dummy-input demo and the test suite (device auto-detected):
+Run the dummy-input demo (device auto-detected):
 
-    uv run python model_demo.py
-    uv run pytest -q
+    uv run --no-sync python -m learn_to_simulate.demo
 
 Download a sample dataset, train a few steps, evaluate and produce a rollout:
 
-    bash ./download_dataset.sh WaterDropSample /tmp/datasets
+    bash ./scripts/download_dataset.sh WaterDropSample /tmp/datasets
 
-    uv run python train.py \
+    uv run --no-sync python -m learn_to_simulate.training.train \
         --data_path=/tmp/datasets/WaterDropSample \
         --model_path=/tmp/models/WaterDropSample \
         --num_steps=10
 
-    uv run python train.py \
+    uv run --no-sync python -m learn_to_simulate.training.train \
         --mode=eval \
         --eval_split=valid \
         --data_path=/tmp/datasets/WaterDropSample \
         --model_path=/tmp/models/WaterDropSample
 
-    uv run python train.py \
+    uv run --no-sync python -m learn_to_simulate.training.train \
         --mode=eval_rollout \
         --eval_split=test \
         --data_path=/tmp/datasets/WaterDropSample \
         --model_path=/tmp/models/WaterDropSample \
         --output_path=/tmp/rollouts/WaterDropSample
 
-    uv run python render_rollout.py \
+    uv run --no-sync python -m learn_to_simulate.visualization.render_rollout \
         --rollout_path=/tmp/rollouts/WaterDropSample/rollout_test_0.pkl \
         --save_path=/tmp/rollouts/WaterDropSample/rollout_test_0.gif
 
-`bash ./run.sh` executes all of the above in a temporary directory.
+`bash ./scripts/run.sh` (from the repo root) executes all of the above in a
+temporary directory.
 
 Training resumes automatically from `<model_path>/model.pt` unless
 `--no_resume` is passed. Checkpoints store the model weights, optimizer state,
@@ -132,23 +136,23 @@ Where:
   `WaterRamps`, `SandRamps`, `FluidShake`, `FluidShakeBox`, `Continuous`,
   `WaterDrop-XL`, `Water-3D`, `Sand-3D`, `Goop-3D`.
 
-`download_dataset.sh` downloads all files for a dataset into a folder. The
+`scripts/download_dataset.sh` downloads all files for a dataset into a folder. The
 smaller `WaterDropSample` dataset (the first two trajectories of `WaterDrop` per
 split) is provided for debugging purposes.
 
-## Code structure
+## Repository layout
 
-* `train.py`: training, one-step evaluation and rollout generation.
-* `learned_simulator.py`: the learnable one-step model returning the next
-  position of each particle. Includes data preprocessing, Euler integration and
-  normalized training targets.
-* `graph_network.py`: the encode-process-decode graph network.
-* `dataset.py`: PyTorch datasets and batching for the TFRecord files.
-* `render_rollout.py`: visualization of rollouts.
-* `{noise,connectivity,reading}_utils.py`: noise injection, radius graph
-  connectivity and dataset reading.
-* `device_utils.py`: device resolution (`cpu` / `cuda`).
-* `model_demo.py`: connects the model to dummy input data.
+```
+src/learn_to_simulate/
+  config.py                 shared constants
+  demo.py                   dummy-input demo
+  model/                    graph network, learned simulator, noise
+  data/                     TFRecord reading, datasets, connectivity
+  training/                 training/evaluation script, device helpers
+  visualization/            rollout rendering
+scripts/                    dataset download and end-to-end shell runner
+notebooks/                  dataset inspection notebook
+```
 
 Note this is a reference implementation and not designed to scale up to TPUs
 (unlike the one used for the paper).

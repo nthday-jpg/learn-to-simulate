@@ -18,12 +18,12 @@
 PyTorch port of the original TensorFlow 1 / tf.estimator implementation.
 
 Example usage:
-  uv run train.py --data_path=/tmp/datasets/WaterRamps \
+  uv run learn-to-simulate-train --data_path=/tmp/datasets/WaterRamps \
       --model_path=/tmp/models/WaterRamps
 
-  uv run train.py --mode=eval --data_path=... --model_path=...
+  uv run learn-to-simulate-train --mode=eval --data_path=... --model_path=...
 
-  uv run train.py --mode=eval_rollout --data_path=... --model_path=... \
+  uv run learn-to-simulate-train --mode=eval_rollout --data_path=... --model_path=... \
       --output_path=/tmp/rollouts/WaterRamps
 """
 
@@ -39,14 +39,11 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-import dataset as dataset_lib
-import device_utils
-import learned_simulator
-import noise_utils
-
-INPUT_SEQUENCE_LENGTH = 6  # So we can calculate the last 5 velocities.
-NUM_PARTICLE_TYPES = 9
-KINEMATIC_PARTICLE_ID = 3
+from ..data import dataset as dataset_lib
+from .device_utils import resolve_device
+from ..model.learned_simulator import LearnedSimulator
+from ..model.noise_utils import get_random_walk_noise_for_position_sequence
+from ..config import INPUT_SEQUENCE_LENGTH, NUM_PARTICLE_TYPES, KINEMATIC_PARTICLE_ID
 
 Stats = collections.namedtuple("Stats", ["mean", "std"])
 
@@ -85,7 +82,7 @@ def get_simulator(model_kwargs, metadata, acc_noise_std, vel_noise_std):
         cast(metadata["context_mean"]), cast(metadata["context_std"]))
     normalization_stats["context"] = context_stats
 
-  return learned_simulator.LearnedSimulator(
+  return LearnedSimulator(
       num_dimensions=metadata["dim"],
       connectivity_radius=metadata["default_connectivity_radius"],
       graph_network_kwargs=model_kwargs,
@@ -99,7 +96,7 @@ def get_simulator(model_kwargs, metadata, acc_noise_std, vel_noise_std):
 
 def sample_noise(position, particle_type, noise_std):
   """Samples random-walk noise, zeroed out on kinematic particles."""
-  sampled_noise = noise_utils.get_random_walk_noise_for_position_sequence(
+  sampled_noise = get_random_walk_noise_for_position_sequence(
       position, noise_std_last_step=noise_std)
   non_kinematic_mask = ~get_kinematic_mask(particle_type)
   noise_mask = non_kinematic_mask.to(sampled_noise.dtype)[:, None, None]
@@ -441,7 +438,7 @@ def main(argv=None):
   if args.model_path is None:
     args.model_path = tempfile.mkdtemp(prefix="learned_simulator_")
     print(f"No --model_path provided, using {args.model_path}.")
-  device = device_utils.resolve_device()
+  device = resolve_device()
   print(f"Using device: {device}")
 
   if args.mode == "train":

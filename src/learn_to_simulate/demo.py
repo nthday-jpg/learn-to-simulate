@@ -38,9 +38,9 @@ import time
 import numpy as np
 import torch
 
-import device_utils
-import learned_simulator
-import noise_utils
+from learn_to_simulate.model.learned_simulator import LearnedSimulator
+from learn_to_simulate.model import noise_utils
+from learn_to_simulate.training.device_utils import resolve_device
 
 INPUT_SEQUENCE_LENGTH = 6
 SEQUENCE_LENGTH = INPUT_SEQUENCE_LENGTH + 1  # Add one target position.
@@ -75,12 +75,12 @@ def main(argv=None):
   parser.add_argument("--seed", type=int, default=0)
   args = parser.parse_args(argv)
 
-  device = device_utils.resolve_device()
+  device = resolve_device()
   torch.manual_seed(args.seed)
   print(f"Using device: {device}")
 
   # Build the model.
-  learnable_model = learned_simulator.LearnedSimulator(
+  learnable_model = LearnedSimulator(
       num_dimensions=NUM_DIMENSIONS,
       connectivity_radius=0.05,
       graph_network_kwargs=dict(

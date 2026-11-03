@@ -30,10 +30,13 @@ from typing import Optional
 import torch
 from torch import nn
 
-import connectivity_utils
-import graph_network
+from ..data.connectivity_utils import (
+    compute_connectivity_for_batch,
+    compute_connectivity_for_batch_torch,
+)
+from .graph_network import EncodeProcessDecode, GraphsTuple
 
-STD_EPSILON = 1e-8
+from ..config import STD_EPSILON
 
 
 class LearnedSimulator(nn.Module):
@@ -118,7 +121,7 @@ class LearnedSimulator(nn.Module):
       input_node_size += particle_type_embedding_size
     input_edge_size = num_dimensions + 1  # displacement + distance
 
-    self._graph_network = graph_network.EncodeProcessDecode(
+    self._graph_network = EncodeProcessDecode(
         input_node_size=input_node_size,
         input_edge_size=input_edge_size,
         output_size=num_dimensions,
@@ -169,7 +172,7 @@ class LearnedSimulator(nn.Module):
     velocity_sequence = time_diff(position_sequence)  # Finite-difference.
 
     # Get connectivity of the graph.
-    senders, receivers, n_edge = connectivity_utils.compute_connectivity_for_batch_torch(
+    senders, receivers, n_edge = compute_connectivity_for_batch_torch(
         most_recent_position, n_node, self._connectivity_radius,
         device=position_sequence.device)
 
@@ -229,7 +232,7 @@ class LearnedSimulator(nn.Module):
       global_context = (global_context - self._context_mean) / torch.clamp(
           self._context_std, min=STD_EPSILON)
 
-    return graph_network.GraphsTuple(
+    return GraphsTuple(
         nodes=torch.cat(node_features, dim=-1),
         edges=torch.cat(edge_features, dim=-1),
         globals=global_context,
