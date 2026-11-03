@@ -23,7 +23,7 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-from .reading_utils import parse_serialized_simulation_example
+from .reading_utils import parse_serialized_simulation_example, TFRecordDataset
 from ..config import INPUT_SEQUENCE_LENGTH, WINDOW_LENGTH
 
 
@@ -61,7 +61,7 @@ class OneStepDataset(Dataset):
 
   def __init__(self, data_path: str, split: str, metadata: dict):
     self._metadata = metadata
-    self._tfrecord = reading_utils.TFRecordDataset(
+    self._tfrecord = TFRecordDataset(
         os.path.join(data_path, f"{split}.tfrecord"))
     trajectory_length = metadata["sequence_length"] + 1
     self._windows_per_trajectory = trajectory_length - WINDOW_LENGTH + 1
@@ -84,7 +84,7 @@ class RolloutDataset(Dataset):
 
   def __init__(self, data_path: str, split: str, metadata: dict):
     self._metadata = metadata
-    self._tfrecord = reading_utils.TFRecordDataset(
+    self._tfrecord = TFRecordDataset(
         os.path.join(data_path, f"{split}.tfrecord"))
 
   def __len__(self) -> int:
@@ -92,7 +92,7 @@ class RolloutDataset(Dataset):
 
   def __getitem__(self, index: int) -> dict:
     example = self._tfrecord[index]
-    context, features = reading_utils.parse_serialized_simulation_example(
+    context, features = parse_serialized_simulation_example(
         example, self._metadata)
     position = np.transpose(features["position"], (1, 0, 2))
     # Drop the final frame: it is the target for the last one-step prediction
