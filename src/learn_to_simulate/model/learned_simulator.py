@@ -25,7 +25,7 @@
 PyTorch port of the original TensorFlow 1 / Sonnet implementation.
 """
 
-from typing import Optional
+from typing import Optional, Type
 
 import torch
 from torch import nn
@@ -52,6 +52,7 @@ class LearnedSimulator(nn.Module):
       num_particle_types: int,
       particle_type_embedding_size: int,
       input_sequence_length: int = 6,
+      graph_network_cls: Type[nn.Module] = EncodeProcessDecode,
   ):
     """Inits the model.
 
@@ -70,6 +71,12 @@ class LearnedSimulator(nn.Module):
       particle_type_embedding_size: Embedding size for the particle type.
       input_sequence_length: Number of input positions (including the most
         recent one). Used to size the velocity feature.
+      graph_network_cls: Class implementing the learnable core, mapping an
+        input `GraphsTuple` to normalized acceleration of shape
+        `[num_particles, num_dimensions]`. Defaults to
+        `EncodeProcessDecode`. The class must accept the keyword arguments
+        `input_node_size`, `input_edge_size`, `output_size` and
+        `global_size`, plus any entries in `graph_network_kwargs`.
     """
     super().__init__()
 
@@ -121,7 +128,7 @@ class LearnedSimulator(nn.Module):
       input_node_size += particle_type_embedding_size
     input_edge_size = num_dimensions + 1  # displacement + distance
 
-    self._graph_network = EncodeProcessDecode(
+    self._graph_network = graph_network_cls(
         input_node_size=input_node_size,
         input_edge_size=input_edge_size,
         output_size=num_dimensions,

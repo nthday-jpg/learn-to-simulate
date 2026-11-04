@@ -41,6 +41,7 @@ from torch.utils.data import DataLoader
 
 from ..data import dataset as dataset_lib
 from .device_utils import resolve_device
+from ..model.graph_network import EncodeProcessDecode
 from ..model.learned_simulator import LearnedSimulator
 from ..model.noise_utils import get_random_walk_noise_for_position_sequence
 from ..config import INPUT_SEQUENCE_LENGTH, NUM_PARTICLE_TYPES, KINEMATIC_PARTICLE_ID
@@ -61,8 +62,26 @@ def _read_metadata(data_path):
   return dataset_lib.read_metadata(data_path)
 
 
-def get_simulator(model_kwargs, metadata, acc_noise_std, vel_noise_std):
-  """Instantiates the simulator."""
+def get_simulator(model_kwargs, metadata, acc_noise_std, vel_noise_std,
+                  graph_network_cls=None):
+  """Instantiates the simulator.
+
+  Args:
+    model_kwargs: Keyword arguments for the learnable graph network. May also
+      contain a `"network_cls"` entry (a class) to select the network class;
+      that entry is not forwarded to the class constructor.
+    metadata: Dataset metadata dict.
+    acc_noise_std: Acceleration noise standard deviation.
+    vel_noise_std: Velocity noise standard deviation.
+    graph_network_cls: Optional network class overriding `"network_cls"` in
+      `model_kwargs`. Defaults to `EncodeProcessDecode`.
+  """
+  model_kwargs = dict(model_kwargs)
+  if graph_network_cls is None:
+    graph_network_cls = model_kwargs.pop("network_cls", EncodeProcessDecode)
+  else:
+    model_kwargs.pop("network_cls", None)
+  graph_network_kwargs = model_kwargs
 
   def cast(value):
     return np.array(value, dtype=np.float32)
@@ -85,12 +104,13 @@ def get_simulator(model_kwargs, metadata, acc_noise_std, vel_noise_std):
   return LearnedSimulator(
       num_dimensions=metadata["dim"],
       connectivity_radius=metadata["default_connectivity_radius"],
-      graph_network_kwargs=model_kwargs,
+      graph_network_kwargs=graph_network_kwargs,
       boundaries=metadata["bounds"],
       normalization_stats=normalization_stats,
       num_particle_types=NUM_PARTICLE_TYPES,
       particle_type_embedding_size=16,
       input_sequence_length=INPUT_SEQUENCE_LENGTH,
+      graph_network_cls=graph_network_cls,
   )
 
 
