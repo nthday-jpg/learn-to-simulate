@@ -1,25 +1,13 @@
 """Model package for Learn to Simulate."""
 
-from .graph_network import (
-    GraphsTuple,
-    MLPWithLayerNorm,
-    GraphIndependent,
-    InteractionNetwork,
-    EncodeProcessDecode,
-    build_mlp,
-)
-
-from .learned_simulator import LearnedSimulator
-
+from ..graphs import GraphsTuple
+from .network import EncodeProcessDecode
 from .noise_utils import get_random_walk_noise_for_position_sequence
+from .simulator import LearnedSimulator
 
 __all__ = [
     "GraphsTuple",
-    "MLPWithLayerNorm",
-    "GraphIndependent",
-    "InteractionNetwork",
     "EncodeProcessDecode",
-    "build_mlp",
     "LearnedSimulator",
     "get_random_walk_noise_for_position_sequence",
 ]

@@ -17,7 +17,7 @@
 
 import torch
 
-from .learned_simulator import LearnedSimulator
+from ..utils import time_diff
 
 
 def get_random_walk_noise_for_position_sequence(
@@ -26,7 +26,7 @@ def get_random_walk_noise_for_position_sequence(
 ) -> torch.Tensor:
   """Returns random-walk noise in the velocity applied to the position."""
 
-  velocity_sequence = LearnedSimulator.time_diff(position_sequence)
+  velocity_sequence = time_diff(position_sequence)
 
   # We want the noise scale in the velocity at the last step to be fixed.
   # Because we are going to compose noise at each step using a random walk:

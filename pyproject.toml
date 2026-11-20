@@ -1,7 +1,7 @@
 [project]
 name = "learn-to-simulate"
 version = "0.1.0"
-description = "Add your description here"
+description = "Learning to Simulate Complex Physics with Graph Networks — PyTorch learning scaffold"
 readme = "README.md"
 authors = [
     { name = "nthday-jpg", email = "nthao2432@clc.fitus.edu.vn" }
@@ -13,9 +13,6 @@ dependencies = [
     "numpy>=2.5.4",
     "scipy>=1.18.1",
 ]
-
-[project.scripts]
-learn-to-simulate = "learn_to_simulate.training.train:main"
 
 [project.optional-dependencies]
 pytorch = ["torch"]

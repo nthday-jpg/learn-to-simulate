@@ -1,6 +1,5 @@
-"""Training package for Learn to Simulate."""
+"""Training helpers."""
 
-from . import train
-from .train import evaluate, eval_rollout, main
+from .device_utils import resolve_device
 
-__all__ = ["train", "evaluate", "eval_rollout", "main"]
+__all__ = ["resolve_device"]

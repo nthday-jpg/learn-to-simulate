@@ -8,17 +8,11 @@ from .dataset import (
     get_rollout_dataset,
     read_metadata,
 )
-
+from .graph_builder import build_graph
 from .reading_utils import (
-    parse_serialized_simulation_example,
-    parse_sequence_example,
-    split_trajectory,
     TFRecordDataset,
-)
-
-from .connectivity_utils import (
-    compute_connectivity_for_batch,
-    compute_connectivity_for_batch_torch,
+    parse_sequence_example,
+    parse_serialized_simulation_example,
 )
 
 __all__ = [
@@ -28,10 +22,8 @@ __all__ = [
     "get_one_step_dataset",
     "get_rollout_dataset",
     "read_metadata",
-    "parse_serialized_simulation_example",
-    "parse_sequence_example",
-    "split_trajectory",
+    "build_graph",
     "TFRecordDataset",
-    "compute_connectivity_for_batch",
-    "compute_connectivity_for_batch_torch",
+    "parse_sequence_example",
+    "parse_serialized_simulation_example",
 ]

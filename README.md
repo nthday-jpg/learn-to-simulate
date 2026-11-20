@@ -1,158 +1,124 @@
 # Learning to Simulate Complex Physics with Graph Networks
 
-PyTorch port of the reference implementation for the ICML 2020 paper
-[Learning to Simulate Complex Physics with Graph Networks](https://arxiv.org/abs/2002.09405).
+PyTorch scaffold dựa trên bài báo ICML 2020
+[Learning to Simulate Complex Physics with Graph Networks](https://arxiv.org/abs/2002.09405)
+(Sanchez-Gonzalez et al.).
 
-ICML poster: [icml.cc/virtual/2020/poster/6849](https://icml.cc/virtual/2020/poster/6849)
+Repo này **không phải bản port hoàn chỉnh** nữa. Nó được thu gọn thành phần
+hạ tầng (đọc dữ liệu, biểu diễn graph, decoder vật lý, render) để bạn tự viết
+lại hai phần cốt lõi của một Graph Neural Network:
 
-Video site: [sites.google.com/view/learning-to-simulate](https://sites.google.com/view/learning-to-simulate)
+| Phần cần viết | File | Nhiệm vụ |
+|---|---|---|
+| Graph builder | `src/learn_to_simulate/data/graph_builder.py` | positions → `GraphsTuple` (connectivity + node/edge features) |
+| Graph network | `src/learn_to_simulate/model/network.py` | `GraphsTuple` → normalized acceleration (encode/process/decode) |
 
-If you use the code here please cite this paper:
+Bản implementation gốc, đầy đủ và đã chạy được nằm trong
+[`_reference/`](_reference/README.md) để đối chiếu.
 
-    @inproceedings{sanchezgonzalez2020learning,
-      title={Learning to Simulate Complex Physics with Graph Networks},
-      author={Alvaro Sanchez-Gonzalez and
-              Jonathan Godwin and
-              Tobias Pfaff and
-              Rex Ying and
-              Jure Leskovec and
-              Peter W. Battaglia},
-      booktitle={International Conference on Machine Learning},
-      year={2020}
-    }
+## Kiến trúc
 
-## What this port changes
+```
+positions [N, T, dim]
+      │
+      ▼  data/graph_builder.py          ← BẠN VIẾT
+  GraphsTuple (nodes, edges, senders, receivers, globals, n_node, n_edge)
+      │
+      ▼  model/network.py               ← BẠN VIẾT
+normalized acceleration [N, dim]
+      │
+      ▼  model/simulator.py             ← đã có (không học)
+next position [N, dim]
+```
 
-The original code depended on TensorFlow 1.x, Sonnet, Graph Nets and
-`tf.estimator`. This version is a dependency-light PyTorch rewrite:
+`model/simulator.py` chỉ làm 3 việc cố định: giải chuẩn hoá gia tốc, tích phân
+Euler (`dt = 1`), và tính target acceleration khi training (có xử lý noise).
 
-* `src/learn_to_simulate/model/graph_network.py` — `EncodeProcessDecode`,
-  interaction network and MLPs in plain PyTorch (`torch.nn`), with a small
-  `GraphsTuple` dataclass.
-* `src/learn_to_simulate/model/learned_simulator.py` — encoder preprocessor,
-  Euler decoder/integrator and noise-corrected acceleration targets, as a
-  `torch.nn.Module`.
-* `src/learn_to_simulate/data/connectivity_utils.py` — radius connectivity via
-  `scipy.spatial.cKDTree` instead of `sklearn.neighbors.KDTree`.
-* `src/learn_to_simulate/data/reading_utils.py` — self-contained TFRecord reader
-  and a minimal `tf.train.SequenceExample` protobuf decoder. **No TensorFlow
-  installation is required** to read the released datasets.
-* `src/learn_to_simulate/data/dataset.py` — PyTorch `Dataset`s for one-step
-  training and rollouts, with a custom collate function that batches
-  variable-size particle graphs by concatenation.
-* `src/learn_to_simulate/training/train.py` — an `argparse`
-  training/evaluation/rollout script replacing `tf.estimator`, with
-  checkpointing and the paper's exponential LR schedule.
-* `src/learn_to_simulate/demo.py`,
-  `src/learn_to_simulate/visualization/render_rollout.py` — PyTorch /
-  headless-friendly versions.
-
-## Setup
-
-The project is managed with [uv](https://docs.astral.sh/uv/):
-
-    uv sync --extra pytorch
-
-This creates `.venv` and installs PyTorch, NumPy, Matplotlib and ipykernel.
-`torch` has no pinned index, so `uv sync` installs the default PyPI build (a
-CUDA build on Linux). To use a CPU-only or ROCm build, reinstall torch from the
-matching PyTorch index, for example:
-
-    uv pip install --reinstall torch \
-        --index-url https://download.pytorch.org/whl/cpu
-    uv pip install --reinstall torch \
-        --index-url https://download.pytorch.org/whl/rocm7.2
-
-On ROCm machines the `uv-rocm` helper wraps this workflow:
-
-    uv-rocm sync --extra pytorch
-    uv-rocm run python -m learn_to_simulate.demo
-
-Note that plain `uv run` re-syncs the environment and would reinstall the
-default PyPI torch, so use `uv run --no-sync` (or `uv-rocm run`) after the ROCm
-install. Scripts auto-detect the device: CUDA/ROCm if available, otherwise CPU.
-ROCm builds expose HIP devices through PyTorch's CUDA API, so no separate
-device flag is needed. Set `CUDA_VISIBLE_DEVICES=""` to force CPU.
-
-## Quick start
-
-Run the dummy-input demo (device auto-detected):
-
-    uv run --no-sync python -m learn_to_simulate.demo
-
-Download a sample dataset, train a few steps, evaluate and produce a rollout:
-
-    bash ./scripts/download_dataset.sh WaterDropSample /tmp/datasets
-
-    uv run --no-sync python -m learn_to_simulate.training.train \
-        --data_path=/tmp/datasets/WaterDropSample \
-        --model_path=/tmp/models/WaterDropSample \
-        --num_steps=10
-
-    uv run --no-sync python -m learn_to_simulate.training.train \
-        --mode=eval \
-        --eval_split=valid \
-        --data_path=/tmp/datasets/WaterDropSample \
-        --model_path=/tmp/models/WaterDropSample
-
-    uv run --no-sync python -m learn_to_simulate.training.train \
-        --mode=eval_rollout \
-        --eval_split=test \
-        --data_path=/tmp/datasets/WaterDropSample \
-        --model_path=/tmp/models/WaterDropSample \
-        --output_path=/tmp/rollouts/WaterDropSample
-
-    uv run --no-sync python -m learn_to_simulate.visualization.render_rollout \
-        --rollout_path=/tmp/rollouts/WaterDropSample/rollout_test_0.pkl \
-        --save_path=/tmp/rollouts/WaterDropSample/rollout_test_0.gif
-
-`bash ./scripts/run.sh` (from the repo root) executes all of the above in a
-temporary directory.
-
-Training resumes automatically from `<model_path>/model.pt` unless
-`--no_resume` is passed. Checkpoints store the model weights, optimizer state,
-step, metadata and architecture, so `--mode=eval` and `--mode=eval_rollout` do
-not need the model hyper-parameters again.
-
-## Datasets
-
-Datasets are available to download via:
-
-* Metadata file with dataset information (sequence length, dimensionality, box
-  bounds, default connectivity radius, normalization statistics, ...):
-
-  `https://storage.googleapis.com/learning-to-simulate-complex-physics/Datasets/{DATASET_NAME}/metadata.json`
-
-* TFRecords containing data for all trajectories (particle types, positions,
-  global context, ...):
-
-  `https://storage.googleapis.com/learning-to-simulate-complex-physics/Datasets/{DATASET_NAME}/{DATASET_SPLIT}.tfrecord`
-
-Where:
-
-* `{DATASET_SPLIT}` is one of `train`, `valid`, `test`.
-* `{DATASET_NAME}` is one of the datasets following the naming used in the
-  paper: `WaterDrop`, `Water`, `Sand`, `Goop`, `MultiMaterial`, `RandomFloor`,
-  `WaterRamps`, `SandRamps`, `FluidShake`, `FluidShakeBox`, `Continuous`,
-  `WaterDrop-XL`, `Water-3D`, `Sand-3D`, `Goop-3D`.
-
-`scripts/download_dataset.sh` downloads all files for a dataset into a folder. The
-smaller `WaterDropSample` dataset (the first two trajectories of `WaterDrop` per
-split) is provided for debugging purposes.
-
-## Repository layout
+## Cấu trúc repo
 
 ```
 src/learn_to_simulate/
-  config.py                 shared constants
-  demo.py                   dummy-input demo
-  model/                    graph network, learned simulator, noise
-  data/                     TFRecord reading, datasets, connectivity
-  training/                 training/evaluation script, device helpers
-  visualization/            rollout rendering
-scripts/                    dataset download and end-to-end shell runner
-notebooks/                  dataset inspection notebook
+  config.py                  hằng số dùng chung
+  graphs.py                  GraphsTuple + segment_sum + broadcast globals
+  utils.py                   Stats, time_diff
+  data/
+    reading_utils.py         TFRecord + protobuf decoder (không cần TensorFlow)
+    dataset.py               OneStepDataset, RolloutDataset, collate
+    graph_builder.py         TODO — connectivity + features
+  model/
+    network.py               TODO — EncodeProcessDecode
+    simulator.py             decoder Euler + target acceleration
+    noise_utils.py           random-walk noise
+  visualization/
+    render_rollout.py        render rollout pickle ra GIF/mp4
+  training/
+    device_utils.py          auto chọn CUDA/ROCm/CPU
+_reference/                  code gốc để tra cứu (không được import)
+scripts/download_dataset.sh  tải dataset
+datasets/                    dữ liệu (đã gitignore)
 ```
 
-Note this is a reference implementation and not designed to scale up to TPUs
-(unlike the one used for the paper).
+## Setup
+
+```bash
+uv sync --extra pytorch
+```
+
+`torch` không ghim index nên mặc định là bản CUDA trên Linux. Với CPU-only hoặc
+ROCm, cài lại torch từ index tương ứng rồi dùng `uv run --no-sync` (tránh
+`uv run` re-sync và cài đè torch).
+
+## Dữ liệu
+
+```bash
+bash ./scripts/download_dataset.sh WaterDrop /tmp/datasets
+```
+
+Mỗi dataset gồm `metadata.json` + `train/valid/test.tfrecord`. Metadata chứa
+`dim`, `sequence_length`, `default_connectivity_radius`, `bounds`,
+`vel_mean/std`, `acc_mean/std` — chính là các tham số bạn cần cho encoder.
+
+Kiểm tra nhanh dữ liệu mà không cần TensorFlow:
+
+```python
+from learn_to_simulate.data import TFRecordDataset, parse_serialized_simulation_example, read_metadata
+
+meta = read_metadata("/tmp/datasets/WaterDrop")
+record = TFRecordDataset("/tmp/datasets/WaterDrop/valid.tfrecord")[0]
+context, features = parse_serialized_simulation_example(record, meta)
+print(features["position"].shape)      # (sequence_length + 1, N, dim)
+print(context["particle_type"].shape)  # (N,)
+```
+
+## Lộ trình học
+
+1. **Đọc `graphs.py`** — hiểu vì sao batch là disjoint union và `segment_sum`
+   chính là scatter-add.
+2. **Viết `build_graph`** — bắt đầu bằng vòng lặp O(N²) cho dễ hiểu, sau đó
+   thay bằng `scipy.spatial.cKDTree`. Kiểm tra: số edge mỗi node, self-edge,
+   offset giữa các graph trong batch.
+3. **Viết `EncodeProcessDecode`** — MLP encoder, N lớp interaction network có
+   residual, MLP decoder. In shape ở từng bước.
+4. **Ghép thành training loop** — xem `_reference/train.py` để biết target
+   acceleration và mask kinematic được tính thế nào.
+5. **Rollout + render** — dùng `_reference/train.py::rollout` và
+   `visualization/render_rollout.py`.
+
+## Ghi chú quan trọng khi tự viết
+
+- Batch là nhiều graph ghép lại: **phải cộng offset** vào `senders/receivers`.
+- Self-edge được giữ (`add_self_edges=True`) theo đúng paper.
+- Globals chỉ đi vào encoder, không truyền qua các lớp message passing.
+- Target acceleration dùng **nghịch đảo Euler trên chuỗi vị trí đã thêm noise**,
+  không phải sai phân bậc hai trực tiếp.
+- Hạt kinematic (id = 3) phải được mask ở loss, noise và khi rollout.
+
+## Citation
+
+    @inproceedings{sanchezgonzalez2020learning,
+      title={Learning to Simulate Complex Physics with Graph Networks},
+      author={Alvaro Sanchez-Gonzalez and Jonathan Godwin and Tobias Pfaff and
+              Rex Ying and Jure Leskovec and Peter W. Battaglia},
+      booktitle={International Conference on Machine Learning},
+      year={2020}
+    }
