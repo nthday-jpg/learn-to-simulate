@@ -1,72 +1,155 @@
-"""The learnable part: a graph network mapping a graph to accelerations.
-
-    >>> THIS IS THE FILE YOU ARE MEANT TO IMPLEMENT <<<
-
-A reference implementation lives in `_reference/graph_network.py`. Read it only
-after trying to derive the shapes yourself.
-
-Encode -> Process -> Decode
----------------------------
-1. Encoder: independent MLPs on nodes and edges (no message passing yet).
-   Input sizes are given to `__init__` as `input_node_size` /
-   `input_edge_size`; output size is `latent_size`.
-   If `graph.globals` is not None, concatenate the per-node broadcast of the
-   globals to the node features *before* the encoder, then drop globals.
-
-2. Processor: `num_message_passing_steps` interaction networks, each one:
-     edge_input  = [edges, nodes[senders], nodes[receivers]]   # 3 * latent
-     edges'      = edge_mlp(edge_input)
-     aggregated  = segment_sum(edges', receivers, num_nodes)   # scatter-add
-     node_input  = [nodes, aggregated]                         # 2 * latent
-     nodes'      = node_mlp(node_input)
-     then add a residual connection: nodes += nodes_prev, edges += edges_prev.
-   Different steps have independent weights (not shared).
-
-3. Decoder: an MLP on the final node latents producing `output_size` numbers
-   per particle (here: the acceleration in each spatial dimension).
-
-Why the residual connection matters:
-  without it, 10 stacked MLPs tend to destroy the information that is already
-  in the latents; the paper's model trains much better with `x + f(x)`.
-
-Useful helpers already provided in `learn_to_simulate.graphs`:
-  - `segment_sum(data, receivers, num_nodes)` for aggregation;
-  - `broadcast_globals_to_nodes(graph)` for the encoder.
-"""
-
 import torch
 from torch import nn
 
-from ..graphs import GraphsTuple
+from ..graphs import GraphsTuple, segment_sum
 
+class MLP(nn.Module):
+  def __init__(
+      self,
+      input_size: int,
+      output_size: int,
+      hidden_size: int,
+      num_hidden_layers: int,
+  ):
+    super().__init__()
+    self._network = nn.Sequential()
+    self._network.add_module("input_layer", nn.Linear(input_size, hidden_size))
+    self._network.add_module("input_activation", nn.ReLU())
+    for i in range(num_hidden_layers):
+      self._network.add_module(
+          f"hidden_layer_{i}", nn.Linear(hidden_size, hidden_size)
+      )
+      self._network.add_module(f"hidden_activation_{i}", nn.ReLU())
+    self._network.add_module("output_layer", nn.Linear(hidden_size, output_size))
 
-class EncodeProcessDecode(nn.Module):
-  """Graph network returning `[N_total, output_size]` per-particle outputs."""
+  def forward(self, x: torch.Tensor) -> torch.Tensor:
+    return self._network(x)
 
+class GraphIndependent(nn.Module):
   def __init__(
       self,
       input_node_size: int,
       input_edge_size: int,
-      latent_size: int,
+      output_size: int,
       mlp_hidden_size: int,
       mlp_num_hidden_layers: int,
-      num_message_passing_steps: int,
-      output_size: int,
-      global_size: int = 0,
   ):
     super().__init__()
-    self._latent_size = latent_size
-    self._mlp_hidden_size = mlp_hidden_size
-    self._mlp_num_hidden_layers = mlp_num_hidden_layers
-    self._num_message_passing_steps = num_message_passing_steps
-    self._output_size = output_size
-    self._global_size = global_size
-    # TODO: define self._encoder_network, self._processor_networks and
-    # self._decoder_network here.
+    self._node_encoder = MLP(
+        input_size=input_node_size,
+        output_size=output_size,
+        hidden_size=mlp_hidden_size,
+        num_hidden_layers=mlp_num_hidden_layers,
+    )
+    self._edge_encoder = MLP(
+        input_size=input_edge_size,
+        output_size=output_size,
+        hidden_size=mlp_hidden_size,
+        num_hidden_layers=mlp_num_hidden_layers,
+    )
 
   def forward(self, graph: GraphsTuple) -> torch.Tensor:
-    """Maps a graph to per-node outputs of size `output_size`."""
-    raise NotImplementedError(
-        "Implement encode -> process -> decode. "
-        "See the module docstring and _reference/graph_network.py."
+    lifted_nodes = self._node_encoder(graph.nodes)
+    lifted_edges = self._edge_encoder(graph.edges)
+    return GraphsTuple(
+        nodes=lifted_nodes,
+        edges=lifted_edges,
+        globals=graph.globals,
+        receivers=graph.receivers,
+        senders=graph.senders,
+        n_node=graph.n_node,
+        n_edge=graph.n_edge,
     )
+
+class InteractionNetwork(nn.Module):
+  def __init__(
+      self,
+        input_node_size: int,
+        input_edge_size: int,
+        output_size: int,
+        mlp_hidden_size: int,
+        mlp_num_hidden_layers: int,
+  ):
+    super().__init__()
+    self._edge_update = MLP(
+        input_size=2 * input_node_size + input_edge_size,
+        output_size=output_size,
+        hidden_size=mlp_hidden_size,
+        num_hidden_layers=mlp_num_hidden_layers,
+    )
+    self._node_update = MLP(
+        input_size=input_node_size + output_size,
+        output_size=output_size,
+        hidden_size=mlp_hidden_size,
+        num_hidden_layers=mlp_num_hidden_layers,
+    )
+
+  def forward(self, graph: GraphsTuple) -> torch.Tensor:
+    senders = graph.senders
+    receivers = graph.receivers
+
+    message_inputs = torch.cat([graph.nodes[senders], 
+                                graph.nodes[receivers], 
+                                graph.edges], 
+                                dim=-1) # Shape [N_edges, 2 * node_size + edge_size]
+
+    messages = self._edge_update(message_inputs) # Shape [N_edges, output_size]
+
+    aggregated_messages = segment_sum(
+        messages, receivers, graph.nodes.size(0)
+    ) # Shape [N_nodes, output_size]
+
+    updated_nodes =  self._node_update(torch.cat([graph.nodes, aggregated_messages], dim=-1))
+
+    return GraphsTuple(
+        nodes=updated_nodes,
+        edges=graph.edges,
+        globals=graph.globals,
+        receivers=graph.receivers,
+        senders=graph.senders,
+        n_node=graph.n_node,
+        n_edge=graph.n_edge,
+    )
+
+class EncodeProcessDecode(nn.Module):
+    """Graph network returning `[N_total, output_size]` per-particle outputs."""
+    def __init__(
+        self,
+        input_node_size: int,
+        input_edge_size: int,
+        latent_size: int,
+        output_size: int,
+        mlp_hidden_size: int,
+        mlp_num_hidden_layers: int,
+        num_processing_steps: int,
+    ):
+        super().__init__()
+        self._encoder = GraphIndependent(
+            input_node_size=input_node_size,
+            input_edge_size=input_edge_size,
+            output_size=latent_size,
+            mlp_hidden_size=mlp_hidden_size,
+            mlp_num_hidden_layers=mlp_num_hidden_layers,
+        )
+        self._core = InteractionNetwork(
+            input_node_size=latent_size,
+            input_edge_size=latent_size,
+            output_size=latent_size,
+            mlp_hidden_size=mlp_hidden_size,
+            mlp_num_hidden_layers=mlp_num_hidden_layers,
+        )
+        self._decoder = GraphIndependent(
+            input_node_size=latent_size,
+            input_edge_size=latent_size,
+            output_size=output_size,
+            mlp_hidden_size=mlp_hidden_size,
+            mlp_num_hidden_layers=mlp_num_hidden_layers,
+        )
+        self._num_processing_steps = num_processing_steps
+    
+    def forward(self, graph: GraphsTuple) -> torch.Tensor:
+        graph = self._encoder(graph)
+        for _ in range(self._num_processing_steps):
+            graph = self._core(graph)
+        graph = self._decoder(graph)
+        return graph.nodes
