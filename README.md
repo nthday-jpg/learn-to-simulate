@@ -38,7 +38,6 @@ Euler (`dt = 1`), và tính target acceleration khi training (có xử lý noise
 
 ```
 src/learn_to_simulate/
-  config.py                  hằng số dùng chung
   graphs.py                  GraphsTuple + segment_sum + broadcast globals
   utils.py                   Stats, time_diff
   data/
@@ -89,6 +88,20 @@ context, features = parse_serialized_simulation_example(record, meta)
 print(features["position"].shape)      # (sequence_length + 1, N, dim)
 print(context["particle_type"].shape)  # (N,)
 ```
+
+`OneStepDataset` nhận độ dài chuỗi đầu vào khi khởi tạo (không còn hằng số
+toàn cục):
+
+```python
+from learn_to_simulate import OneStepDataset, read_metadata
+
+meta = read_metadata("/tmp/datasets/WaterDrop")
+dataset = OneStepDataset("/tmp/datasets/WaterDrop", "train", meta,
+                         input_sequence_length=6)
+```
+
+Với `input_sequence_length=6`, mỗi mẫu có `position` dạng `[N, 6, dim]` và
+`target_position` dạng `[N, dim]`.
 
 ## Lộ trình học
 

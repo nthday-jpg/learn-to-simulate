@@ -9,13 +9,6 @@ meant to build are:
 Working original implementations are kept in `_reference/` at the repo root.
 """
 
-from .config import (
-    INPUT_SEQUENCE_LENGTH,
-    KINEMATIC_PARTICLE_ID,
-    NUM_PARTICLE_TYPES,
-    STD_EPSILON,
-    WINDOW_LENGTH,
-)
 from .graphs import (
     GraphsTuple,
     broadcast_globals_to_edges,
@@ -42,12 +35,6 @@ from .model import (
 __version__ = "0.1.0"
 
 __all__ = [
-    # Config
-    "INPUT_SEQUENCE_LENGTH",
-    "WINDOW_LENGTH",
-    "NUM_PARTICLE_TYPES",
-    "KINEMATIC_PARTICLE_ID",
-    "STD_EPSILON",
     # Graph representation
     "GraphsTuple",
     "segment_sum",
