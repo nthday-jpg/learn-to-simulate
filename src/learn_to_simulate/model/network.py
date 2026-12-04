@@ -14,8 +14,6 @@ class MLP(nn.Module):
   ):
     super().__init__()
     self._network = nn.Sequential()
-    self._network.add_module("input_layer", nn.Linear(input_size, hidden_size))
-    self._network.add_module("input_activation", nn.ReLU())
     for i in range(num_hidden_layers):
       self._network.add_module(
           f"hidden_layer_{i}", nn.Linear(hidden_size, hidden_size)

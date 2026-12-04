@@ -103,6 +103,12 @@ dataset = OneStepDataset("/tmp/datasets/WaterDrop", "train", meta,
 Với `input_sequence_length=6`, mỗi mẫu có `position` dạng `[N, 6, dim]` và
 `target_position` dạng `[N, dim]`.
 
+Theo mặc định, `OneStepDataset` decode **một lần** toàn bộ split vào RAM trong
+`__init__` (`decode_once=True`), nên `__getitem__` chỉ còn là một NumPy slice.
+Với WaterDrop, train split chiếm khoảng ~4.5 GB RAM và decode mất ~20 giây; các
+DataLoader worker dùng `fork` sẽ chia sẻ mảng qua copy-on-write. Nếu split
+không vừa RAM, truyền `decode_once=False` để quay lại đọc TFRecord lazy.
+
 ## Lộ trình học
 
 1. **Đọc `graphs.py`** — hiểu vì sao batch là disjoint union và `segment_sum`

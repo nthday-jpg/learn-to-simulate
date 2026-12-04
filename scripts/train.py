@@ -367,7 +367,7 @@ def main() -> None:
                 if (accelerator.is_main_process and use_wandb
                         and global_step % args.log_every_n_steps == 0):
                     accelerator.log(
-                        {"train/loss": loss_value, "epoch": epoch + 1},
+                        {"train/loss": loss_value},
                         step=global_step,
                     )
                 global_step += 1
@@ -398,7 +398,6 @@ def main() -> None:
                         {
                             "train/epoch_loss": epoch_loss,
                             "val/loss": val_loss,
-                            "epoch": epoch + 1,
                         },
                         step=global_step,
                     )
