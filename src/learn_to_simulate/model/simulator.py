@@ -1,27 +1,3 @@
-"""Physics wrapper around a learnable graph network.
-
-This class intentionally contains **no graph construction and no GNN layers**.
-It only converts the network output (a normalised acceleration) into the next
-position, and provides the inverse operation used to build training targets.
-
-Pipeline:
-
-    position_sequence ──► data.graph_builder.build_graph ──► GraphsTuple
-                                                                  │
-                                                                  ▼
-                                                    model.network.EncodeProcessDecode
-                                                                  │
-                                                       normalised acceleration
-                                                                  │
-                                                                  ▼
-                                                    LearnedSimulator (this file)
-                                                                  │
-                                                          next position
-
-Keeping the decoder here means the same physics applies whatever network you
-plug in, which is convenient while learning/experimenting.
-"""
-
 from typing import Optional
 
 import torch
