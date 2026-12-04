@@ -23,7 +23,7 @@ class MLP(nn.Module):
       self._network.add_module(f"hidden_activation_{i}", nn.ReLU())
     self._network.add_module("output_layer", nn.Linear(hidden_size, output_size))
     if (with_layer_norm):
-        self._network.add_module("layer_norm", nn.LayerNorm(output_size))
+        self._network.add_module("layer_norm", nn.LayerNorm(output_size, eps=1e-6))
 
   def forward(self, x: torch.Tensor) -> torch.Tensor:
     return self._network(x)
