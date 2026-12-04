@@ -295,6 +295,26 @@ def main() -> None:
 
     save_dir = Path(args.save_dir)
     global_step = 0
+    unwrapped = None
+
+    def cleanup_model() -> None:
+        """Drop model/optimizer references and empty the device cache.
+
+        Datasets and dataloaders are intentionally left untouched. Local
+        variables must be set to None, because `free_memory` only clears
+        Accelerate's internal references to the objects.
+        """
+        nonlocal model, optimizer, simulator, network, unwrapped
+        accelerator.free_memory(model, optimizer)
+        model = None
+        optimizer = None
+        simulator = None
+        network = None
+        unwrapped = None
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+            torch.cuda.ipc_collect()
 
     try:
         for epoch in range(args.epochs):
@@ -395,12 +415,11 @@ def main() -> None:
 
     except KeyboardInterrupt:
         accelerator.print("Training interrupted. Cleaning up the model...")
-        # Free only model/optimizer references; datasets stay intact.
-        accelerator.free_memory(model, optimizer)
-        gc.collect()
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-            torch.cuda.ipc_collect()
+        cleanup_model()
+        raise
+    except BaseException:
+        accelerator.print("Training crashed. Cleaning up the model...")
+        cleanup_model()
         raise
     finally:
         accelerator.wait_for_everyone()
