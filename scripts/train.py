@@ -43,6 +43,7 @@ try:
         Stats,
         build_graph,
         collate_one_step,
+        get_random_walk_noise_for_position_sequence,
         read_metadata,
     )
 except ModuleNotFoundError:
@@ -54,8 +55,40 @@ except ModuleNotFoundError:
         Stats,
         build_graph,
         collate_one_step,
+        get_random_walk_noise_for_position_sequence,
         read_metadata,
     )
+
+
+# Particle id used for kinematic (prescribed / obstacle) particles. Matches
+# `scripts/rollout.py`, `_reference/config.py` and the original code.
+KINEMATIC_PARTICLE_ID = 3
+
+
+def get_kinematic_mask(particle_types: torch.Tensor) -> torch.Tensor:
+    """Returns a boolean mask, true for kinematic (obstacle) particles."""
+    return particle_types == KINEMATIC_PARTICLE_ID
+
+
+def sample_noise(position: torch.Tensor, particle_types: torch.Tensor,
+                 noise_std: float) -> torch.Tensor:
+    """Samples random-walk noise, zeroed out on kinematic particles."""
+    sampled_noise = get_random_walk_noise_for_position_sequence(
+        position, noise_std_last_step=noise_std)
+    non_kinematic_mask = ~get_kinematic_mask(particle_types)
+    noise_mask = non_kinematic_mask.to(sampled_noise.dtype)[:, None, None]
+    return sampled_noise * noise_mask
+
+
+def masked_mse_loss(predicted: torch.Tensor, target: torch.Tensor,
+                    particle_types: torch.Tensor) -> torch.Tensor:
+    """MSE over non-kinematic particles, as in the paper."""
+    loss = (predicted - target) ** 2
+    non_kinematic_mask = ~get_kinematic_mask(particle_types)
+    loss = torch.where(non_kinematic_mask[:, None], loss,
+                       torch.zeros_like(loss))
+    num_non_kinematic = non_kinematic_mask.sum().clamp(min=1)
+    return loss.sum() / num_non_kinematic
 
 
 class OneStepTrainingModule(nn.Module):
@@ -112,6 +145,11 @@ def parse_args() -> argparse.Namespace:
                         default=env("TRAIN_NUM_WORKERS", 4, int))
     parser.add_argument("--lr", type=float,
                         default=env("TRAIN_LR", 1e-4, float))
+    parser.add_argument(
+        "--noise-std", type=float,
+        default=env("TRAIN_NOISE_STD", 6.7e-4, float),
+        help="Std of the random-walk noise at the last velocity step. "
+             "Set to 0 to disable noise injection (env: TRAIN_NOISE_STD).")
     parser.add_argument("--seed", type=int,
                         default=env("TRAIN_SEED", 42, int))
     parser.add_argument("--input-sequence-length", type=int,
@@ -218,7 +256,13 @@ def main() -> None:
                                   **dataloader_kwargs)
 
     vel_stats = Stats(mean=metadata["vel_mean"], std=metadata["vel_std"])
-    acc_stats = Stats(mean=metadata["acc_mean"], std=metadata["acc_std"])
+    # The target acceleration still contains the last velocity-noise step, so
+    # its std grows like sqrt(acc_std**2 + noise_std**2) (paper, appendix).
+    acc_std = torch.as_tensor(metadata["acc_std"], dtype=torch.float32)
+    acc_stats = Stats(
+        mean=metadata["acc_mean"],
+        std=torch.sqrt(acc_std ** 2 + args.noise_std ** 2),
+    )
     boundaries = torch.tensor(metadata["bounds"], dtype=torch.float32,
                               device=device)
     connectivity_radius = metadata["default_connectivity_radius"]
@@ -269,8 +313,12 @@ def main() -> None:
         with torch.no_grad():
             for i, sample in enumerate(valid_dataloader):
                 sample = move_to_device(sample, device)
+                sampled_noise = sample_noise(
+                    sample["position"], sample["particle_type"],
+                    args.noise_std)
+                noisy_position = sample["position"] + sampled_noise
                 graph = build_graph(
-                    position_sequence=sample["position"],
+                    position_sequence=noisy_position,
                     n_particles_per_example=sample["n_particles_per_example"],
                     boundaries=boundaries,
                     particle_types=sample["particle_type"],
@@ -279,11 +327,12 @@ def main() -> None:
                 )
                 pred_acc, target_acc = model(
                     graph,
-                    sample["position"],
+                    noisy_position,
                     sample["target_position"],
-                    torch.zeros_like(sample["position"]),
+                    sampled_noise,
                 )
-                local_loss += torch.mean((pred_acc - target_acc) ** 2)
+                local_loss += masked_mse_loss(
+                    pred_acc, target_acc, sample["particle_type"])
                 local_batches += 1
 
                 if (args.max_valid_batches is not None
@@ -336,8 +385,12 @@ def main() -> None:
 
             for i, sample in enumerate(pbar):
                 sample = move_to_device(sample, device)
+                sampled_noise = sample_noise(
+                    sample["position"], sample["particle_type"],
+                    args.noise_std)
+                noisy_position = sample["position"] + sampled_noise
                 graph = build_graph(
-                    position_sequence=sample["position"],
+                    position_sequence=noisy_position,
                     n_particles_per_example=sample["n_particles_per_example"],
                     boundaries=boundaries,
                     particle_types=sample["particle_type"],
@@ -348,11 +401,12 @@ def main() -> None:
                 with accelerator.accumulate(model):
                     pred_acc, target_acc = model(
                         graph,
-                        sample["position"],
+                        noisy_position,
                         sample["target_position"],
-                        torch.zeros_like(sample["position"]),
+                        sampled_noise,
                     )
-                    loss = torch.mean((pred_acc - target_acc) ** 2)
+                    loss = masked_mse_loss(
+                        pred_acc, target_acc, sample["particle_type"])
                     accelerator.backward(loss)
                     if accelerator.sync_gradients:
                         accelerator.clip_grad_norm_(
