@@ -12,7 +12,6 @@ dependencies = [
     "ipykernel>=7.4.0",
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",
-    "scipy>=1.18.1",
     "tqdm>=4.70.1",
     "accelerate>=1.16.0",
 ]
