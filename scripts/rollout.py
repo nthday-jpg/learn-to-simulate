@@ -11,12 +11,13 @@ Example:
 This writes a pickle (compatible with `visualization/render_rollout.py`) and a
 GIF to `rollouts/` by default.
 
-The checkpoint produced by `scripts/train.py` is a plain
-`LearnedSimulator.state_dict()`, so it stores weights but not the architecture.
-The network sizes, the number of input frames and the number of dimensions are
-inferred from the tensor shapes. `--num-message-passing-steps` is the only
-hyper-parameter that cannot be recovered from the weights (the same module is
-reused every step), so it has to be passed explicitly.
+`scripts/train.py` saves a dict containing the simulator state dict plus the
+optimizer/scheduler state and a `model_config`; older checkpoints may be a bare
+`LearnedSimulator.state_dict()`. The network sizes, the number of input frames
+and the number of dimensions are inferred from the tensor shapes.
+`--num-message-passing-steps` is the only hyper-parameter that cannot be
+recovered from the weights (the same module is reused every step), so it has to
+be passed explicitly.
 """
 
 from __future__ import annotations
