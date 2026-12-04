@@ -576,12 +576,8 @@ dependencies = [
     { name = "matplotlib" },
     { name = "numpy" },
     { name = "scipy" },
-    { name = "tqdm" },
-]
-
-[package.optional-dependencies]
-pytorch = [
     { name = "torch" },
+    { name = "tqdm" },
 ]
 
 [package.metadata]
@@ -590,10 +586,9 @@ requires-dist = [
     { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "numpy", specifier = ">=2.5.4" },
     { name = "scipy", specifier = ">=1.18.1" },
-    { name = "torch", marker = "extra == 'pytorch'" },
+    { name = "torch" },
     { name = "tqdm", specifier = ">=4.70.1" },
 ]
-provides-extras = ["pytorch"]
 
 [[package]]
 name = "markupsafe"

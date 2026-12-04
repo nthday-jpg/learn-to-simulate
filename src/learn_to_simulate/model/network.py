@@ -10,6 +10,7 @@ class MLP(nn.Module):
       output_size: int,
       hidden_size: int,
       num_hidden_layers: int,
+      with_layer_norm: bool = True
   ):
     super().__init__()
     self._network = nn.Sequential()
@@ -21,7 +22,8 @@ class MLP(nn.Module):
       )
       self._network.add_module(f"hidden_activation_{i}", nn.ReLU())
     self._network.add_module("output_layer", nn.Linear(hidden_size, output_size))
-    self._network.add_module("layer_norm", nn.LayerNorm(output_size))
+    if (with_layer_norm):
+        self._network.add_module("layer_norm", nn.LayerNorm(output_size))
 
   def forward(self, x: torch.Tensor) -> torch.Tensor:
     return self._network(x)
@@ -34,6 +36,7 @@ class GraphIndependent(nn.Module):
       output_size: int,
       mlp_hidden_size: int,
       mlp_num_hidden_layers: int,
+      with_layer_norm: bool = True
   ):
     super().__init__()
     self._node_encoder = MLP(
@@ -41,12 +44,14 @@ class GraphIndependent(nn.Module):
         output_size=output_size,
         hidden_size=mlp_hidden_size,
         num_hidden_layers=mlp_num_hidden_layers,
+        with_layer_norm=with_layer_norm
     )
     self._edge_encoder = MLP(
         input_size=input_edge_size,
         output_size=output_size,
         hidden_size=mlp_hidden_size,
         num_hidden_layers=mlp_num_hidden_layers,
+        with_layer_norm=with_layer_norm
     )
 
   def forward(self, graph: GraphsTuple) -> torch.Tensor:
@@ -74,12 +79,12 @@ class InteractionNetwork(nn.Module):
     super().__init__()
     self._edge_update = MLP(
         input_size=2 * input_node_size + input_edge_size,
-        output_size=output_size,
+        output_size=input_edge_size,
         hidden_size=mlp_hidden_size,
         num_hidden_layers=mlp_num_hidden_layers,
     )
     self._node_update = MLP(
-        input_size=input_node_size + output_size,
+        input_size=input_node_size + input_edge_size,
         output_size=output_size,
         hidden_size=mlp_hidden_size,
         num_hidden_layers=mlp_num_hidden_layers,
@@ -100,11 +105,11 @@ class InteractionNetwork(nn.Module):
         messages, receivers, graph.nodes.size(0)
     ) # Shape [N_nodes, output_size]
 
-    updated_nodes =  self._node_update(torch.cat([graph.nodes, aggregated_messages], dim=-1))
+    updated_node =  self._node_update(torch.cat([graph.nodes, aggregated_messages], dim=-1))
 
     return GraphsTuple(
-        nodes=updated_nodes,
-        edges=graph.edges,
+        nodes=updated_node,
+        edges=messages,
         globals=graph.globals,
         receivers=graph.receivers,
         senders=graph.senders,
@@ -145,12 +150,22 @@ class EncodeProcessDecode(nn.Module):
             output_size=output_size,
             mlp_hidden_size=mlp_hidden_size,
             mlp_num_hidden_layers=mlp_num_hidden_layers,
+            with_layer_norm=False
         )
         self._num_processing_steps = num_processing_steps
     
     def forward(self, graph: GraphsTuple) -> torch.Tensor:
         graph = self._encoder(graph)
         for _ in range(self._num_processing_steps):
-            graph = self._core(graph)
+            residual_graph = self._core(graph)
+            graph = GraphsTuple(
+                nodes=graph.nodes + residual_graph.nodes,
+                edges=graph.edges + residual_graph.edges,
+                globals=graph.globals,
+                receivers=graph.receivers,
+                senders=graph.senders,
+                n_node=graph.n_node,
+                n_edge=graph.n_edge,
+            )
         graph = self._decoder(graph)
         return graph.nodes
