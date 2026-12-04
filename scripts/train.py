@@ -25,7 +25,6 @@ import os
 import sys
 from pathlib import Path
 
-import numpy as np
 import torch
 from torch import nn
 from torch.optim import Adam
@@ -325,7 +324,8 @@ def main() -> None:
                 train_dataloader.set_epoch(epoch)
 
             model.train()
-            epoch_losses = []
+            epoch_loss_sum = 0.0
+            epoch_steps = 0
             pbar = tqdm(
                 train_dataloader,
                 total=len(train_dataloader),
@@ -361,10 +361,9 @@ def main() -> None:
                     optimizer.zero_grad()
 
                 loss_value = loss.detach().item()
-                epoch_losses.append(loss_value)
-                pbar.set_postfix_str(
-                    f"loss={loss_value:.6f} avg={np.mean(epoch_losses):.6f}"
-                )
+                epoch_loss_sum += loss_value
+                epoch_steps += 1
+                pbar.set_postfix_str(f"loss={loss_value:.6f}")
 
                 if (accelerator.is_main_process and use_wandb
                         and global_step % args.log_every_n_steps == 0):
@@ -379,9 +378,9 @@ def main() -> None:
                     break
 
             local_epoch_loss = torch.tensor(
-                sum(epoch_losses), device=device)
+                epoch_loss_sum, device=device)
             local_epoch_batches = torch.tensor(
-                len(epoch_losses), device=device)
+                epoch_steps, device=device)
             gathered_loss = accelerator.gather(local_epoch_loss)
             gathered_batches = accelerator.gather(local_epoch_batches)
             epoch_loss = (gathered_loss.sum()
