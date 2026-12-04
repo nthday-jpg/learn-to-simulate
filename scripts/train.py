@@ -240,6 +240,9 @@ def main() -> None:
         acceleration_stats=acc_stats,
         input_sequence_length=input_sequence_length,
     ).to(device)
+
+    print(f"Simulator with {sum(p.numel() for p in simulator.parameters())} parameters")
+
     model = OneStepTrainingModule(simulator)
     optimizer = Adam(model.parameters(), lr=args.lr)
 
@@ -359,9 +362,8 @@ def main() -> None:
 
                 loss_value = loss.detach().item()
                 epoch_losses.append(loss_value)
-                pbar.set_postfix(
-                    loss=f"{loss_value:.6f}",
-                    avg_loss=f"{np.mean(epoch_losses):.6f}",
+                pbar.set_postfix_str(
+                    f"loss={loss_value:.6f} avg={np.mean(epoch_losses):.6f}"
                 )
 
                 if (accelerator.is_main_process and use_wandb
