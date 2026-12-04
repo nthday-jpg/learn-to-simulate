@@ -215,7 +215,7 @@ def main() -> None:
     }
     train_dataloader = DataLoader(train_dataset, shuffle=True,
                                   **dataloader_kwargs)
-    valid_dataloader = DataLoader(valid_dataset, shuffle=False,
+    valid_dataloader = DataLoader(valid_dataset, shuffle=True,
                                   **dataloader_kwargs)
 
     vel_stats = Stats(mean=metadata["vel_mean"], std=metadata["vel_std"])

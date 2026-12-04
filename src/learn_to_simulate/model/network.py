@@ -144,13 +144,12 @@ class EncodeProcessDecode(nn.Module):
             mlp_hidden_size=mlp_hidden_size,
             mlp_num_hidden_layers=mlp_num_hidden_layers,
         )
-        self._decoder = GraphIndependent(
-            input_node_size=latent_size,
-            input_edge_size=latent_size,
+        self._decoder = MLP(
+            input_size=latent_size,
             output_size=output_size,
-            mlp_hidden_size=mlp_hidden_size,
-            mlp_num_hidden_layers=mlp_num_hidden_layers,
-            with_layer_norm=False
+            hidden_size=mlp_hidden_size,
+            num_hidden_layers=mlp_num_hidden_layers,
+            with_layer_norm=False,
         )
         self._num_processing_steps = num_processing_steps
     
@@ -167,5 +166,5 @@ class EncodeProcessDecode(nn.Module):
                 n_node=graph.n_node,
                 n_edge=graph.n_edge,
             )
-        graph = self._decoder(graph)
-        return graph.nodes
+        node_features = self._decoder(graph.nodes)
+        return node_features
